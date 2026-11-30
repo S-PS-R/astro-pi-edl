@@ -43,7 +43,8 @@ REFERENCE_ENTRY = (120000.0, 3000.0, radians(-1))
 
 
 def untargeted_landing():
-    return {key: value for key, value in MARS_SETTINGS['retro_prop'].items() if key != 'landing_target'}
+    return {key: value for key, value in MARS_SETTINGS['retro_prop'].items()
+            if key not in ('landing_target', 'skycrane')}
 
 
 class FlightModelTests(TestCase):
@@ -68,8 +69,27 @@ class FlightModelTests(TestCase):
         self.assertAlmostEqual(wetted, 17.83345, places=4)
         self.assertEqual(VEHICLE['S'], reference)
         self.assertEqual(VEHICLE['Rn'], 1.125)
-        shield = MARS_SETTINGS['retro_prop']['heatshield']
-        self.assertAlmostEqual(shield['mass_kg'] - 274.90256, wetted * 256 * .0312)
+
+    def test_higher_skycrane_hover_warns_in_the_final_ten_seconds(self):
+        landing = MARS_SETTINGS['retro_prop']
+        settings = dict(landing, skycrane=dict(landing['skycrane'], hover_altitude_m=12.0))
+        flight = MarsTrajectory([12.0, 0.0, 0.0], MARS, VEHICLE, PARACHUTE,
+                                entry_site=EQUATORIAL_ENTRY, powered_landing=settings)
+        flight.landing.separate(flight.vector[:3], flight.time_s)
+        flight.vector[3:6] = 0.0
+        flight.phase = Phase.VERTICAL_DESCENT
+        flight.values = flight._calculate(flight.vector)[1]
+
+        lowering, = flight.advance(20.0)
+        self.assertEqual(lowering.name, 'skycrane_start')
+        warning, = flight.advance(20.0)
+        self.assertEqual(warning.name, 'landing_warning')
+        self.assertAlmostEqual(warning.time_s - lowering.time_s, 6.0)
+        self.assertAlmostEqual(warning.values['rover_altitude_m'], 7.5)
+        self.assertEqual(flight.time_s, warning.time_s)
+        self.assertEqual(flight.advance(20.0), [])
+        self.assertEqual(flight.phase, Phase.LANDED)
+        self.assertAlmostEqual(flight.time_s - warning.time_s, 10.0)
 
     def test_wind_seed_replays_regardless_of_sample_order(self):
         settings = {key: value for key, value in MARS_SETTINGS['wind'].items() if key != 'enabled'}
@@ -293,6 +313,17 @@ class VirtualWallTime:
 
 
 class LEDGridTests(TestCase):
+    def test_nominal_skycrane_touchdown_does_not_rescale_the_grid(self):
+        grid = TrajectoryLEDGrid(SenseEmu(noise=False, realtime=False), 120000)
+        grid.add_event('parachute_deploy', 235.0, 9050.0)
+        deployment_cell = 7 * 8 + 4
+        self.assertEqual(grid.render(.75)[deployment_cell], grid.COLOURS['parachute_deploy'])
+
+        grid.add_sample(371.0, 0.0)
+        grid.mark_landed()
+        self.assertEqual(grid.time_span_s, 400.0)
+        self.assertEqual(grid.render(1.25)[deployment_cell], grid.COLOURS['parachute_deploy'])
+
     def test_position_blinks_over_event_markers_until_touchdown(self):
         grid = TrajectoryLEDGrid(SenseEmu(noise=False, realtime=False), 8000, time_span_s=80)
         grid.add_event('entry_interface', 0, 8000)
@@ -312,6 +343,19 @@ class LEDGridTests(TestCase):
         landed = grid.render(1.25)
         self.assertEqual(landed[chute_cell], unlit[chute_cell])
         self.assertEqual(landed[-1], (0, 255, 0))
+
+    def test_skycrane_hover_led_hands_off_to_green_countdown_and_landing(self):
+        grid = TrajectoryLEDGrid(SenseEmu(noise=False, realtime=False), 8000)
+        grid.start_skycrane()
+        self.assertEqual(grid.render(.25)[-2:], [(255, 160, 0), (0, 0, 0)])
+
+        with patch('edl_flight_computer.mars.led_grid.monotonic', return_value=1.0):
+            grid.start_landing_countdown()
+        self.assertEqual(grid.render(1.25)[-2:], [(0, 0, 0), (0, 255, 0)])
+        self.assertEqual(grid.render(1.75)[-2:], [(0, 0, 0), (0, 0, 0)])
+
+        grid.mark_landed()
+        self.assertEqual(grid.render(2.75)[-2:], [(0, 0, 0), (0, 255, 0)])
 
 
 class MissionTests(TestCase):
@@ -415,10 +459,10 @@ class MissionTests(TestCase):
         received, rows = self.run_mars(10.0, settings, entry_site=INITIAL['entry_site'],
                                        entry_guidance=guidance, wind=wind)
         names = ('parachute_deploy', 'heatshield_jettison', 'near_terminal_descent', 'backshell_separation',
-                 'powered_descent_start', 'landing_warning', 'landing')
+                 'powered_descent_start', 'skycrane_start', 'landing_warning', 'landing')
         events = [packet for packet in received if packet.get('event') in names]
         self.assertEqual([event['event'] for event in events], list(names))
-        chute, shield, terminal, shell, ignition, warning, contact = events
+        chute, shield, terminal, shell, ignition, lowering, warning, contact = events
         near = terminal['data']
         self.assertLessEqual(abs(near['velocity_m_s'] / near['equilibrium_speed_m_s'] - 1), .07)
         self.assertLessEqual(abs(near['vertical_acceleration_m_s2']), .25)
@@ -431,10 +475,22 @@ class MissionTests(TestCase):
         self.assertAlmostEqual(shield['time_s'] - chute['time_s'], 20.0)
         self.assertAlmostEqual(shell['data']['altitude_m'], 2100.0, places=3)
         self.assertEqual(shell['time_s'], ignition['time_s'])
-        warning_row = next(row for row in rows if float(row['time_s']) >= warning['time_s'])
-        self.assertEqual(warning_row['phase'], 'powered descent')
-        self.assertGreater(float(warning_row['horizontal_speed_m_s']),
-                           settings['propulsion']['horizontal_capture_m_s'])
+        self.assertAlmostEqual(shield['data']['mass_kg'], 2857.4531507)
+        self.assertAlmostEqual(ignition['data']['mass_kg'], 2542.1657327)
+        self.assertAlmostEqual(float(rows[0]['propellant_kg']), 400.0)
+        self.assertAlmostEqual(warning['time_s'] - lowering['time_s'], 20.0 / 0.75 - 10.0)
+        self.assertAlmostEqual(contact['time_s'] - warning['time_s'], 10.0)
+        self.assertEqual(contact['data']['altitude_m'], 0.0)
+        self.assertEqual(contact['data']['vertical_velocity_m_s'], -0.75)
+        self.assertAlmostEqual(contact['data']['stage_altitude_m'], 20.0, places=3)
+        self.assertLess(contact['data']['stage_ground_speed_m_s'], 0.01)
+        hover = [row for row in rows if row['phase'] == Phase.SKYCRANE.value]
+        self.assertTrue(hover)
+        for row in hover:
+            self.assertLessEqual(float(row['ground_speed_m_s']), settings['skycrane']['capture_speed_m_s'])
+            self.assertAlmostEqual(float(row['rover_altitude_m']), .75 * float(row['skycrane_remaining_s']))
+            self.assertGreater(float(row['thrust_n']), 0.0)
+        self.assertGreater(lowering['data']['propellant_kg'], contact['data']['propellant_kg'])
         self.assertTrue(contact['data']['landing_target_met'])
         self.assertLess(contact['data']['landing_target_error_m'], settings['landing_target']['tolerance_m'])
         self.assertTrue(all(float(row['flight_path_angle_rad']) < 0

@@ -22,6 +22,7 @@ HEADER = (
     'opening_factor', 'opening_load_n',
     'mass_kg', 'propellant_kg', 'thrust_n', 'propellant_flow_kg_s', 'horizontal_speed_m_s',
     'landing_target_error_m',
+    'rover_altitude_m', 'rover_vertical_velocity_m_s', 'skycrane_remaining_s',
     *SENSOR_CHANNELS,
 )
 

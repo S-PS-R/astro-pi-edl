@@ -1,6 +1,6 @@
 """Mars entry simulation, configuration, and desktop displays."""
 
-from math import degrees, radians
+from math import degrees, hypot, radians
 from threading import Thread
 from time import monotonic, sleep
 from ..shared.downlink import open_downlink
@@ -63,10 +63,25 @@ def publish_flight_event(event, led_grid, downlink):
                        velocity_m_s=speed, equilibrium_speed_m_s=equilibrium,
                        flight_path_angle_rad=values['flight_path_angle_rad'],
                        vertical_acceleration_m_s2=values['vertical_acceleration_m_s2'])
+    elif event.name == 'skycrane_start':
+        led_grid.start_skycrane()
+        duration = values['skycrane_remaining_s']
+        rate = -values['rover_vertical_velocity_m_s']
+        publish_event(downlink, event.name, event.time_s, altitude, f'{duration:.2f} s lowering',
+                      f'Skycrane lowering at {rate:.2f} m/s for {duration:.2f} seconds. '
+                      f'Descent stage ground speed {values["ground_speed_m_s"]:.3f} m/s.',
+                      ground_speed_m_s=values['ground_speed_m_s'], propellant_kg=values['propellant_kg'],
+                      rover_altitude_m=values['rover_altitude_m'], rover_vertical_velocity_m_s=-rate,
+                      skycrane_remaining_s=duration)
     elif event.name == 'landing_warning':
-        downward_speed = -values['vertical_velocity_m_s']
         led_grid.start_landing_countdown()
         estimate = values['estimated_time_to_contact_s']
+        if 'rover_altitude_m' in values:
+            publish_event(downlink, event.name, event.time_s, values['rover_altitude_m'], f'{estimate:.2f} s',
+                          f'{estimate:.2f} seconds to rover touchdown during skycrane lowering.',
+                          descent_rate_m_s=-values['rover_vertical_velocity_m_s'], estimated_time_to_contact_s=estimate)
+            return
+        downward_speed = -values['vertical_velocity_m_s']
         publish_event(downlink, event.name, event.time_s, altitude, f'{estimate:.2f} s',
                        f'Estimated {estimate:.2f} seconds to touchdown under braking. '
                        f'Descent rate {downward_speed:.1f} m/s at {altitude:.0f} m altitude.',
@@ -203,7 +218,7 @@ def run_mission(sense, state, vehicle_params, window, led_grid, output_path, dow
                 if event.phase is not None and event.time_s < mission_time_s:
                     log.write({'time_s': event.time_s, 'phase': event.phase.value, **event.values, **sensor_readings})
                 publish_flight_event(event, led_grid, downlink)
-            led_grid.add_sample(mission_time_s, state.altitude_m)
+            led_grid.add_sample(mission_time_s, flight_values.get('rover_altitude_m', state.altitude_m))
             publish_peaks(peak_tracker, mission_time_s, flight_values, led_grid, downlink,
                           track_entry_deceleration=state.phase is Phase.ENTRY)
             if landed:
@@ -223,24 +238,34 @@ def run_mission(sense, state, vehicle_params, window, led_grid, output_path, dow
             log.write(row)
             downlink.telemetry(mission_time_s, {**row, 'faults': sorted(fault_monitor.active)}, force=contact)
             if contact:
+                contact_altitude = state.altitude_m
                 contact_speed = flight_values.get('ground_speed_m_s', state.velocity_m_s)
+                touchdown = 'touchdown'
                 descent = {key: flight_values[key] for key in ('vertical_velocity_m_s', 'horizontal_speed_m_s',
                                                                 'propellant_kg', 'mass_kg') if key in flight_values}
+                if flight_values.get('rover_altitude_m') == 0.0:
+                    contact_altitude = 0.0
+                    touchdown = 'rover touchdown'
+                    rover_vertical = flight_values['rover_vertical_velocity_m_s']
+                    contact_speed = hypot(rover_vertical, flight_values['horizontal_speed_m_s'])
+                    descent.update(vertical_velocity_m_s=rover_vertical, rover_altitude_m=0.0,
+                                   stage_altitude_m=state.altitude_m,
+                                   stage_ground_speed_m_s=flight_values['ground_speed_m_s'])
                 if trajectory.landing is not None and trajectory.landing.target is not None:
                     error = flight_values['landing_target_error_m']
                     target = trajectory.landing.target
                     within_zone = error <= target['tolerance_m']
                     descent.update(landing_target_error_m=error, landing_target_met=landed and within_zone)
                     publish_event(downlink, 'landing_target_hit' if landed and within_zone else 'landing_target_miss',
-                                  mission_time_s, state.altitude_m, f'{error:.2f} m',
+                                  mission_time_s, contact_altitude, f'{error:.2f} m',
                                   f'Contact {error:.2f} m from the landing target',
                                   latitude_deg=flight_values['latitude_deg'],
                                   longitude_deg=flight_values['longitude_deg'], tolerance_m=target['tolerance_m'])
-                message = (f'{state.planet["name"].upper()} touchdown at T+{mission_time_s:.1f} s, '
-                           f'{contact_speed:.1f} m/s.' if landed
+                message = (f'{state.planet["name"].upper()} {touchdown} at T+{mission_time_s:.1f} s, '
+                           f'{contact_speed:.2f} m/s.' if landed
                            else f'Impact at {contact_speed:.1f} m/s outside soft landing limits')
                 publish_event(downlink, 'landing' if landed else 'impact', mission_time_s,
-                              state.altitude_m, f'{contact_speed:.2f} m/s', message,
+                              contact_altitude, f'{contact_speed:.2f} m/s', message,
                               velocity_m_s=contact_speed, peaks=peak_tracker.get_peaks(),
                               csv=output_path.name, **descent)
             window.publish(state, flight_values)

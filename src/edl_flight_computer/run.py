@@ -14,7 +14,7 @@ GROUND_STATION = {
     # Laptop's Wi-Fi IPv4 address when running on the Pi.
     # 127.0.0.1 sends to a ground station on this same computer (desktop simulation).
     # 10.0.0.88 sends to a ground station on the laptop (Pi flight) 
-    'host': '10.0.0.88',
+    'host': '127.0.0.1',
     'port': 8765,
 }
 
@@ -56,10 +56,16 @@ MARS_AEROSHELL = {
 }
 MARS_ENTRY_AREA_M2, _ = sphere_cone_areas(**MARS_AEROSHELL)
 
+# Staging allocations from the updated 3,300 kg entry budget.
+MARS_HEATSHIELD_STRUCTURE_KG = 264.0
+MARS_BACKSHELL_STRUCTURE_KG = 189.687418
+MARS_FOREBODY_TPS_KG = 178.5468493
+MARS_PARACHUTE_SYSTEM_KG = 125.6  # Parachute and mortar are released with the backshell.
+
 # Mars initial conditions and descent settings
 MARS_SETTINGS = {
     'updates_per_sim_second': 3.0,
-    'time_scale': 10.0,
+    'time_scale': 1,
     'telemetry_hz': 10.0,  # real-time downlink rate; events are sent immediately
     'ground_station': GROUND_STATION,
     'fault_limits': {
@@ -99,14 +105,20 @@ MARS_SETTINGS = {
         'landing_target': {'latitude_deg': 49.02, 'longitude_deg': 188.15, 'tolerance_m': 1000.0,
                            'response_time_s': 4.0, 'max_divert_speed_m_s': 18.0,
                            'stop_divert_altitude_m': 180.0},
-        # The shield mass includes 274.90256 kg of structure and 142.43935 kg of TPS.
-        'heatshield': {'mass_kg': 417.34191032, 'delay_after_chute_s': 20.0,
+        'heatshield': {'mass_kg': MARS_HEATSHIELD_STRUCTURE_KG + MARS_FOREBODY_TPS_KG,
+                       'delay_after_chute_s': 20.0,
                        'cd': 1.1, 'area_m2': 15.0},
-        # Backshell separation also releases the 13.6 kg parachute.
-        'backshell': {'mass_kg': 206.4734, 'separation_altitude_m': 2100.0,
+        'backshell': {'mass_kg': MARS_BACKSHELL_STRUCTURE_KG + MARS_PARACHUTE_SYSTEM_KG,
+                      'separation_altitude_m': 2100.0,
                       'lander_cd': 1.0, 'lander_area_m2': 8.0},
 
-        'propulsion': {'propellant_kg': 366.6, 'max_thrust_n': 22075, 'specific_impulse_s': 225.0,
+        'skycrane': {'approach_altitude_m': 40.0, 'hover_altitude_m': 20.0,
+                     'lowering_speed_m_s': 0.75, 'capture_altitude_tolerance_m': 0.025,
+                     'capture_speed_m_s': 0.05},
+
+        # Dry mass remaining after separation includes 129.1 kg of propulsion hardware
+        # and the 300 kg skycrane structure through rover touchdown.
+        'propulsion': {'propellant_kg': 400.0, 'max_thrust_n': 22075, 'specific_impulse_s': 225.0,
                        'ignition_delay_s': 0.0, 'horizontal_capture_m_s': 0.1,
                        'horizontal_braking_m_s2': 3.0, 'vertical_braking_m_s2': 3.12,
                        'response_time_s': 1.0, 'target_descent_speed_m_s': 2.0,

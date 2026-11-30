@@ -46,8 +46,11 @@ class MissionWindow:
         labels = {
             'phase': 'Phase',
             'elapsed_s': 'Mission time (s)',
-            'altitude_m': 'Altitude / height (m)',
-            'velocity_m_s': 'Speed (m/s)',
+            'altitude_m': 'Stage altitude (m)',
+            'velocity_m_s': 'Airspeed (m/s)',
+            'ground_speed_m_s': 'Stage ground speed (m/s)',
+            'rover_altitude_m': 'Rover altitude (m)',
+            'skycrane_remaining_s': 'Lowering time remaining (s)',
             'flight_path_angle_deg': 'Flight-path angle (deg)',
             'bank_angle_deg': 'Bank angle (deg)',
             'heating_kw_m2': 'Convective heat flux (kW/m²)',
@@ -111,6 +114,8 @@ class MissionWindow:
             'flight_path_angle_deg': format_reading(degrees(state.flight_path_angle_rad)),
             **{name: format_reading(values[name])
                for name in ('acceleration_m_s2', 'bank_angle_deg', 'heating_kw_m2')},
+            **{name: format_reading(values.get(name))
+               for name in ('ground_speed_m_s', 'rover_altitude_m', 'skycrane_remaining_s')},
         }
 
     def update_display(self):

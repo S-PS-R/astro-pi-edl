@@ -17,6 +17,13 @@ class PoweredDescent:
         self.up: NDArray[np.float64] | None = None
         self.chute_time_s: float | None = None
         self.separation_time_s: float | None = None
+        self.skycrane = settings.get('skycrane')
+        self.hover_position: NDArray[np.float64] | None = None
+        self.rover_touchdown_s: float | None = None
+        if self.skycrane is not None:
+            hover_altitude = self.skycrane['hover_altitude_m']
+            if not 0 < hover_altitude < self.skycrane['approach_altitude_m'] or self.skycrane['lowering_speed_m_s'] <= 0:
+                raise ValueError('Skycrane needs a positive lowering speed and a hover height below its approach height')
         self.target = settings.get('landing_target')
         self.target_up = None
         if self.target is not None:
@@ -34,6 +41,11 @@ class PoweredDescent:
             raise RuntimeError('Landing plane is unavailable before backshell separation')
         return np.dot(position, up) - self.radius
 
+    def start_lowering(self, position, time_s):
+        assert self.skycrane is not None
+        self.hover_position = position.copy()
+        self.rover_touchdown_s = time_s + self.skycrane['hover_altitude_m'] / self.skycrane['lowering_speed_m_s']
+
     def target_error(self, radial):
         target = self.target_up
         if target is None:
@@ -44,7 +56,7 @@ class PoweredDescent:
 
     def thrust(self, phase, altitude, position, velocity, acceleration, mass, propellant, *, hold_horizontal=False):
         """Brake and steer horizontally while tracking the vertical descent profile."""
-        if phase not in (Phase.POWERED_DESCENT, Phase.VERTICAL_DESCENT) or propellant <= 0:
+        if phase not in (Phase.POWERED_DESCENT, Phase.VERTICAL_DESCENT, Phase.SKYCRANE) or propellant <= 0:
             return np.zeros(3), 0.0
 
         s = self.settings['propulsion']
@@ -56,13 +68,25 @@ class PoweredDescent:
         vertical_accel = np.dot(acceleration, up)
         response = s['response_time_s']
         brake = s['vertical_braking_m_s2']
-        target_speed = -sqrt(s['target_descent_speed_m_s']**2 + 2 * brake * max(0, altitude))
-        vertical_command = -brake * vertical / abs(target_speed) + (target_speed - vertical) / response
-        if phase is Phase.POWERED_DESCENT:
-            vertical_command = max(0.0, vertical_command)
+        skycrane = self.skycrane
+        hover_control = skycrane is not None and (phase is Phase.SKYCRANE or altitude <= skycrane['approach_altitude_m'])
+        if hover_control and skycrane is not None:
+            height_error = skycrane['hover_altitude_m'] - altitude
+            vertical_command = height_error / response**2 - 2 * vertical / response
+        else:
+            target_speed = -sqrt(s['target_descent_speed_m_s']**2 + 2 * brake * max(0, altitude))
+            vertical_command = -brake * vertical / abs(target_speed) + (target_speed - vertical) / response
+            if phase is Phase.POWERED_DESCENT:
+                vertical_command = max(0.0, vertical_command)
 
         horizontal_command = np.zeros(3)
-        if phase is Phase.POWERED_DESCENT or hold_horizontal or self.target is not None:
+        if hover_control:
+            horizontal_command = -horizontal / response
+            if self.hover_position is not None:
+                offset = self.hover_position - position
+                horizontal_command += (offset - np.dot(offset, up) * up) / (2 * response**2)
+            horizontal_command -= np.asarray(acceleration) - vertical_accel * up
+        elif phase is Phase.POWERED_DESCENT or hold_horizontal or self.target is not None:
             desired = np.zeros(3)
             if self.target_up is not None and altitude > self.target['stop_divert_altitude_m']:
                 offset = self.radius * self.target_up - position

@@ -115,7 +115,8 @@ def calculate_state(X, planet, vehicle_params, *, parachute: dict | None = None,
     # Flight equations
     h_dot = V * sin_gamma
     V_dot = -total_drag / m - g * sin_gamma
-    gamma_dot = L / (m * V) + (V / (Rp + h) - g / V) * cos_gamma
+    # Flight-path angle has no direction of motion to follow at a stationary hover.
+    gamma_dot = L / (m * V) + (V / (Rp + h) - g / V) * cos_gamma if V > 0 else 0.0
     vertical_acceleration = V_dot * sin_gamma + V * cos_gamma * gamma_dot
 
     # Convective heating
@@ -332,6 +333,9 @@ class MarsTrajectory:
             if propellant < 0 or dry_mass <= 0:
                 raise ValueError('Entry mass must cover the propellant, jettisoned hardware and dry lander')
             self.landing = PoweredDescent(powered_landing, self.spatial.radius)
+            skycrane = self.landing.skycrane
+            if skycrane is not None and skycrane['hover_altitude_m'] < MIN_LANDING_WARNING_S * skycrane['lowering_speed_m_s']:
+                raise ValueError('Skycrane lowering must allow at least ten seconds of landing warning')
             self.vector = np.append(self.vector, propellant)
             self.dry_attached_mass = vehicle_params['mass'] - propellant
         self.parachute = parachute
@@ -354,10 +358,17 @@ class MarsTrajectory:
             vehicle = self.vehicle_params
             if self.landing is not None and self.landing.up is not None:
                 vehicle = dict(vehicle, mass=self.dry_attached_mass + vector[6])
-            return self.spatial.calculate(vector, self.planet, vehicle, self.parachute,
-                                          self.canopy_deployed, landing=self.landing, phase=self.phase,
-                                          guidance=self.guidance, wind=self.wind,
-                                          time_s=self.time_s if time_s is None else time_s)
+            time_s = self.time_s if time_s is None else time_s
+            derivatives, values = self.spatial.calculate(
+                vector, self.planet, vehicle, self.parachute, self.canopy_deployed,
+                landing=self.landing, phase=self.phase, guidance=self.guidance, wind=self.wind, time_s=time_s)
+            if self.landing is not None and self.landing.rover_touchdown_s is not None:
+                assert self.landing.skycrane is not None
+                remaining = max(0.0, self.landing.rover_touchdown_s - time_s)
+                speed = self.landing.skycrane['lowering_speed_m_s']
+                values.update(rover_altitude_m=speed * remaining, rover_vertical_velocity_m_s=-speed,
+                              skycrane_remaining_s=remaining)
+            return derivatives, values
         return calculate_state(vector, self.planet, self.vehicle_params,
                                parachute=self.parachute, canopy_deployed=self.canopy_deployed)
 
@@ -449,8 +460,20 @@ class MarsTrajectory:
             self.terminal_since_s = None
 
     def _record_landing_warning(self, duration, endpoint, events):
-        if (self.landing is None or self.landing_warned
-                or self.phase not in (Phase.POWERED_DESCENT, Phase.VERTICAL_DESCENT)):
+        if self.landing is None or self.landing_warned:
+            return
+        if self.landing.skycrane is not None:
+            touchdown = self.landing.rover_touchdown_s
+            if touchdown is not None:
+                warning_time = touchdown - MIN_LANDING_WARNING_S
+                if warning_time <= self.time_s + duration:
+                    offset = max(0.0, warning_time - self.time_s)
+                    values = self._sample(offset)[1] if offset else self.values
+                    self.landing_warned = True
+                    events.append(FlightEvent('landing_warning', self.time_s + offset,
+                                              dict(values, estimated_time_to_contact_s=MIN_LANDING_WARNING_S)))
+            return
+        if self.phase not in (Phase.POWERED_DESCENT, Phase.VERTICAL_DESCENT):
             return
         touchdown_speed = self.landing.settings['propulsion']['target_descent_speed_m_s']
 
@@ -508,6 +531,15 @@ class MarsTrajectory:
                            or values['altitude_m'] <= target['stop_divert_altitude_m'])
                 return aligned and values['horizontal_speed_m_s'] <= settings['propulsion']['horizontal_capture_m_s']
             due = capture_due
+        elif self.phase is Phase.VERTICAL_DESCENT and landing.skycrane is not None:
+            name, phase = 'skycrane_start', Phase.SKYCRANE
+            skycrane = landing.skycrane
+
+            def hover_captured(values):
+                return (abs(values['altitude_m'] - skycrane['hover_altitude_m']) <= skycrane['capture_altitude_tolerance_m']
+                        and values['ground_speed_m_s'] <= skycrane['capture_speed_m_s']
+                        and values['propellant_kg'] > 0)
+            due = hover_captured
         else:
             return None
 
@@ -547,14 +579,24 @@ class MarsTrajectory:
             self.dry_attached_mass -= shell['mass_kg']
             self.vehicle_params = dict(self.vehicle_params, CD=shell['lander_cd'], S=shell['lander_area_m2'], CL=0.0)
             self.canopy_deployed = False
+        elif phase is Phase.SKYCRANE:
+            assert self.landing is not None
+            self.landing.start_lowering(self.vector[:3], self.time_s)
         self.values = self._calculate(self.vector)[1]
 
-    def _contact_phase(self):
+    def _contact_phase(self, *, rover_contact=False):
         if self.landing is None:
             return Phase.LANDED
         s = self.landing.settings['propulsion']
-        soft = (self.phase is Phase.VERTICAL_DESCENT
-                and abs(self.values['vertical_velocity_m_s']) <= s['max_touchdown_vertical_m_s']
+        skycrane = self.landing.skycrane
+        if skycrane is None:
+            correct_phase = self.phase is Phase.VERTICAL_DESCENT
+        else:
+            correct_phase = (rover_contact and self.values['ground_speed_m_s'] <= skycrane['capture_speed_m_s']
+                             and abs(self.values['altitude_m'] - skycrane['hover_altitude_m'])
+                             <= skycrane['capture_altitude_tolerance_m'])
+        vertical_speed = self.values['rover_vertical_velocity_m_s' if rover_contact else 'vertical_velocity_m_s']
+        soft = (correct_phase and abs(vertical_speed) <= s['max_touchdown_vertical_m_s']
                 and self.values['horizontal_speed_m_s'] <= s['max_touchdown_horizontal_m_s'])
         return Phase.LANDED if soft else Phase.IMPACT
 
@@ -564,6 +606,13 @@ class MarsTrajectory:
         end_time = self.time_s + dt
         while self.time_s < end_time and self.phase not in (Phase.LANDED, Phase.IMPACT):
             duration = min(MAX_STEP_S, end_time - self.time_s)
+            skycrane_warning_pending = self.phase is Phase.SKYCRANE and not self.landing_warned
+            if self.phase is Phase.SKYCRANE:
+                assert self.landing is not None and self.landing.rover_touchdown_s is not None
+                touchdown = self.landing.rover_touchdown_s
+                duration = min(duration, touchdown - self.time_s)
+                if skycrane_warning_pending and self.time_s < touchdown - MIN_LANDING_WARNING_S:
+                    duration = min(duration, touchdown - MIN_LANDING_WARNING_S - self.time_s)
             endpoint = self._sample(duration)
             transition = None
             if self.phase is Phase.ENTRY and self.parachute is not None:
@@ -608,8 +657,15 @@ class MarsTrajectory:
                     event_values = dict(self.values, opening_factor=opening_factor,
                                         opening_load_n=opening_factor * self.values['parachute_drag_n'])
                 events.append(FlightEvent(name, self.time_s, event_values, before_values, phase))
+                if phase is Phase.SKYCRANE:
+                    self._record_landing_warning(0, (self.vector, self.values), events)
+                    break  # Publish hover capture before advancing the lowering timer.
             elif self.values['altitude_m'] <= 0:
                 self.phase = self._contact_phase()
+            elif self.values.get('rover_altitude_m') == 0.0:
+                self.phase = self._contact_phase(rover_contact=True)
+            elif skycrane_warning_pending and self.landing_warned:
+                break  # Publish the ten-second mark at its exact simulation time.
 
         return sorted(events, key=lambda event: event.time_s)
 

@@ -20,7 +20,7 @@ The state consists of Mars-fixed position $\mathbf r$, ground-relative velocity 
 
 ### Aeroshell geometry and TPS mass
 
-The projected disk $S=\pi(D/2)^2$ gives the **15.9043 m²** reference area for lift and drag. For TPS, the model sums the surface areas of a spherical nose cap, tangent conical frustum, and rounded shoulder swept to the widest point. For half-angle $\theta$, nose radius $R_n$, and shoulder radius $R_s$, the nose join is at $R_n\cos\theta$, the shoulder center is at $D/2-R_s$, and the cone joins the shoulder at $D/2-R_s+R_s\cos\theta$. The curved forebody area is **17.8335 m²**. With the demo's uniform 31.2 mm thickness and 256 kg/m³ density, the estimated TPS mass is **142.44 kg**. The 1.125 m nose curvature radius feeds the heating equation. The demo's fixed aerodynamic coefficients, prescribed entry mass, and 274.90 kg shield structure allocation are retained. The heavier TPS comes out of the remaining dry mass allocation at fixed entry mass. [NASA entry vehicle geometry guide](https://www.nasa.gov/wp-content/uploads/2023/08/final-planetary-mission-entry-vehicles-quick-reference-guide-v4.1-.pdf) · [Mars 2020 entry-interface definition](https://ntrs.nasa.gov/api/citations/20200002978/downloads/20200002978.pdf)
+The projected disk $S=\pi(D/2)^2$ gives the **15.9043 m²** reference area for lift and drag. For TPS, the model sums the surface areas of a spherical nose cap, tangent conical frustum, and rounded shoulder swept to the widest point. For half-angle $\theta$, nose radius $R_n$, and shoulder radius $R_s$, the nose join is at $R_n\cos\theta$, the shoulder center is at $D/2-R_s$, and the cone joins the shoulder at $D/2-R_s+R_s\cos\theta$. The curved forebody area is **17.8335 m²**. The 1.125 m nose curvature radius feeds the heating equation. The simulation uses the updated budget's **178.5468493 kg TPS allocation**, assigned entirely to the forebody. The **453.687418 kg aeroshell structure** includes **264 kg** for the heat shield and **189.687418 kg** for the backshell. [NASA entry vehicle geometry guide](https://www.nasa.gov/wp-content/uploads/2023/08/final-planetary-mission-entry-vehicles-quick-reference-guide-v4.1-.pdf) · [Mars 2020 entry-interface definition](https://ntrs.nasa.gov/api/citations/20200002978/downloads/20200002978.pdf)
 
 ## 2. Atmospheric entry and aerodynamic forces
 
@@ -66,11 +66,11 @@ Perseverance used a speed-dependent bank profile with feedback on range and bank
 
 1. **Enter and guide.** Initialize the state at the entry interface. Evaluate density, wind, lift and drag at each integration step. Track peak heating and entry deceleration and announce them after a sustained drop from their running peaks.
 2. **Deploy the parachute.** Open at Mach 1.8. The 17 m canopy contributes $S_p=\pi D^2/4\approx227.0$ m². Its Cd is interpolated from the NASA MSL DGB Mach table in `run.py`, clamped at the tabulated endpoints outside its range. Full drag is applied immediately and lift drops to zero. The deployment event estimates opening load as 1.4 times steady canopy drag at the crossing.
-3. **Jettison the heat shield.** Twenty simulated seconds after deployment, release the 417.34 kg heat shield and TPS. The chute initially carries 3,300 kg and then 2,882.66 kg after shield release. Set the remaining vehicle to $C_D=1.1$ with 15 m² area. The near-terminal descent event fires when airspeed stays within 7% of local equilibrium and vertical acceleration stays within ±0.25 m/s² for one simulated second. The event reports canopy descent conditions.
-4. **Separate the backshell and ignite.** Once the heat shield is gone, release the 206.47 kg backshell and chute at 2,100 m. The lander starts powered braking at separation with 2,676.18 kg wet mass. The canopy force is removed and the lander uses $C_D=1.0$ and 8 m².
+3. **Jettison the heat shield.** Twenty simulated seconds after deployment, release the 442.55 kg heat shield and TPS. The chute initially carries 3,300 kg and then 2,857.45 kg after shield release. Set the remaining vehicle to $C_D=1.1$ with 15 m² area. The near-terminal descent event fires when airspeed stays within 7% of local equilibrium and vertical acceleration stays within ±0.25 m/s² for one simulated second. The event reports canopy descent conditions.
+4. **Separate the backshell and ignite.** Release the 315.29 kg backshell, parachute, and mortar at 2,100 m. Powered braking begins with 2,542.17 kg wet mass, including 400.0 kg of usable propellant. The remaining 2,142.17 kg of dry mass includes the 129.1 kg propulsion hardware and 300 kg skycrane structure. The canopy force is removed and the descent vehicle uses $C_D=1.0$ and 8 m².
 5. **Brake and divert.** Apply upward thrust first and use the remaining thrust to reduce lateral velocity or steer toward the target. The target-based divert ends at or below 180 m. The controller continues damping horizontal drift.
-6. **Capture vertical descent.** Transition once horizontal speed is at or below 0.1 m/s and the vehicle is within the target radius or below the divert cutoff. During powered braking, estimate time to touchdown as $2h/(-v_z+v_f)$, with $v_f$ the commanded touchdown speed. This assumes constant deceleration from the current downward speed to $v_f$. The status LED starts flashing at an estimated 10.5 s, including a 0.5 s allowance for display updates. A first estimate below 10 s suppresses the warning at that sample.
-7. **Touch down.** Stop at zero height above the landing plane. The model classifies contact as a soft landing after vertical descent if the absolute vertical speed is at most 2.5 m/s and horizontal speed is at most 0.2 m/s. The commanded touchdown speed is 2.0 m/s. Report a target hit only for a soft landing within 1 km. Contact mechanics and bounce are omitted.
+6. **Capture hover.** Transition to vertical descent once horizontal speed is at or below 0.1 m/s and the vehicle is within the target radius or below the divert cutoff. At 40 m, the stage uses an altitude and vertical-velocity feedback controller to brake toward a 20 m hover. Horizontal thrust counters wind drag and holds the captured position during lowering. Hover capture requires a ground speed of at most 0.05 m/s, altitude within 0.025 m of the target, and usable propellant.
+7. **Lower the rover and confirm touchdown.** The stage continues to hover and burn propellant while the rover follows a fixed downward speed of 0.75 m/s. From 20 m of effective lowering travel, the rover reaches the landing plane in about 26.7 simulated seconds. The amber hover LED is lit through the first 16.7 seconds. When the rover reaches 7.5 m above the ground, the bottom-right LED flashes green for the final ten seconds. The rover shares the stage's horizontal motion. Its ground contact ends the simulation, with a soft landing classified using the 2.5 m/s vertical and 0.2 m/s horizontal limits and a target hit requiring contact within 1 km. Tether dynamics, bounce, and flyaway are outside the modeled sequence.
 
 The integrator uses forward Euler, $\mathbf x_{k+1}=\mathbf x_k+\Delta t\,f(\mathbf x_k,t_k)$, with substeps at or below 0.02 simulated seconds. It locates event crossings inside a substep and recomputes forces on the new side of each transition. An in-step fuel exhaustion likewise splits the step and removes thrust for the rest. Playback speed controls simulation time per wall-clock second. The Sense HAT measurements are logged and checked for faults independently of the modeled dynamics. The console, UDP downlink, CSV, plots, and LEDs expose the flight state and events for the demo.
 
@@ -89,7 +89,8 @@ The 8×8 matrix shows simulated time increasing from left to right and altitude 
 | Cyan | Backshell and parachute separation |
 | Pink | Powered descent starts |
 | Flashing white | Current trajectory position, visible for half of each one-second cycle while airborne |
-| Flashing green, bottom-right cell | Landing warning latched at an estimated 10–10.5 simulated seconds to touchdown during powered braking |
+| Solid amber, bottom row, second from right | Skycrane hover and lowering before the final ten seconds |
+| Flashing green, bottom-right cell | Landing warning during the final ten simulated seconds of rover lowering |
 | Solid green, bottom-right cell | Soft landing; target acceptance is reported separately |
 | Solid red, bottom-right cell | Impact, or deployment-window failure |
 
@@ -99,7 +100,7 @@ Event markers persist. When several events occupy the same cell, their colors cy
 
 The demo deploys at the Mach 1.8 crossing, which occurs near 9.05 km in the nominal run. Mach also selects canopy Cd. The event records dynamic pressure for evaluating deployment conditions.
 
-The nominal wind-seed-40 run opens at about 599 Pa, lands about 2 m from the site after 339 simulated seconds, reaches about 2.02 m/s downward speed, and retains about 92 kg of propellant. The entry longitude was adjusted to bring the lander within reach of the existing target at powered descent.
+The nominal wind-seed-40 run opens at about 599 Pa and starts lowering at T+344.4 s with about 0.022 m/s stage ground speed. The green countdown starts at T+361.0 s. Rover touchdown occurs about 2.1 m from the target at T+371.0 s, at 0.75 m/s downward with 19.6 kg of propellant remaining. The entry longitude was adjusted to bring the lander within reach of the existing target at powered descent.
 
 When the fixed-altitude setting is omitted, the model also supports a pressure window: arm after dynamic pressure exceeds the configured limit, then deploy on descent when it falls to or below the limit while above the minimum altitude. Missing that altitude window raises `DeploymentWindowMissed`; the simulation reports `deployment_failed` and stops. This option is inactive in the current run.
 
@@ -153,7 +154,7 @@ Vertical braking gets first claim on the 22.075 kN thrust budget. The remaining 
 
 ## 5. Workbook sizing and mission heritage
 
-The revised sizing sheet supplies the center-case canopy diameter and propulsion settings. Its sizing calculation assumes a fixed 3,436 kg suspended mass, vertical flight at the canopy-only equilibrium speed $V_c=\sqrt{2m_{\rm susp}g/(\rho C_{D,p}S_p)}$, and $\rho=0.015$ kg/m³. It computes $m_s=m_{\rm susp}-m_{\rm backshell}-m_{\rm chute}$, braking acceleration $b=(V_c^2-v_f^2)/(2h_s)$, and $\Delta v=(V_c-v_f)(1+g/b)$ using a **2,000 m braking distance**. It sizes propellant from the rocket equation and uses the mass at ignition for thrust:
+The sizing sheet supplies the center-case canopy diameter, specific impulse, thrust cap, and nominal braking acceleration. Its sizing calculation assumes a fixed 3,436 kg suspended mass, vertical flight at the canopy-only equilibrium speed $V_c=\sqrt{2m_{\rm susp}g/(\rho C_{D,p}S_p)}$, and $\rho=0.015$ kg/m³. It computes $m_s=m_{\rm susp}-m_{\rm backshell}-m_{\rm chute}$, braking acceleration $b=(V_c^2-v_f^2)/(2h_s)$, and $\Delta v=(V_c-v_f)(1+g/b)$ using a **2,000 m braking distance**. It sizes propellant from the rocket equation and uses the mass at ignition for thrust:
 
 $$
 m_{p,0}=1.10\,m_s(1-e^{-\Delta v/(I_{sp}g_0)}),\qquad
@@ -162,20 +163,20 @@ $$
 
 | Quantity | Workbook value | How the simulation uses it |
 | --- | ---: | --- |
-| Chute fabric mass | 13.6 kg | Jettisoned with the 192.87 kg backshell from the entry mass budget |
+| Chute fabric mass | 13.6 kg | Workbook reference. The current mass budget releases 125.6 kg for the full parachute and mortar subsystem with the backshell |
 | Canopy equilibrium speed | 111.8 m/s | Sizing reference. The trajectory calculates speed from actual forces |
-| Wet lander after separation | 3,230.4 kg | Sizing-sheet estimate. With the updated entry mass and shield release, the simulation reaches ignition at 2,676.18 kg |
+| Wet lander after separation | 3,230.4 kg | Sizing-sheet estimate. The updated jettison allocations give a simulated ignition mass of 2,542.17 kg |
 | Ideal braking acceleration and total delta-v | 3.12 m/s², 240.2 m/s | Braking acceleration sets the reference profile. Delta-v is a sizing result |
-| Usable propellant and specific impulse | 366.6 kg, 225 s | The propellant includes the workbook's 10% sizing addition. It is depleted at the commanded thrust rate |
+| Usable propellant and specific impulse | 366.6 kg, 225 s | The workbook adds a 10% sizing allowance. The simulation uses the updated 400.0 kg allocation and the workbook's 225 s specific impulse |
 | Total ignition thrust and eight-engine split | 22.075 kN total, 2.759 kN per engine | Total ignition thrust is the model's thrust cap. At the cap, modeled use is about 10.0 kg/s |
 | Engine and tank estimates | 55.2 kg and 55.0 kg | Workbook mass allocations within the vehicle budget |
 | Descent system subtotal | 490.36 kg | Chute, propellant, engines, and tanks |
 
 Goal Seek selects the chute diameter where the finite-difference slope of the descent system mass is approximately zero. A larger canopy reduces the ideal descent speed and thrust demand, while increasing canopy mass. The workbook's 10% addition is applied to its calculated propellant requirement. The simulator reports the actual remaining propellant at touchdown. Its atmospheric density varies with altitude, and its force balance includes vehicle drag and lateral motion, so its burn differs from the workbook estimate.
 
-The sizing sheet's 3,436 kg suspended mass and constant-density assumption differ from the current trajectory's 3,300 kg entry mass, heat shield release, and altitude-dependent density. The simulation retains the selected 366.6 kg propellant allocation and 22.075 kN thrust cap; it does not recalculate an optimum propulsion design during flight. Section 3 gives the current nominal trajectory result.
+The sizing sheet's 3,436 kg suspended mass and constant-density assumption differ from the current trajectory's 3,300 kg entry mass, heat shield release, and altitude-dependent density. The simulation uses 400.0 kg of usable propellant from the updated vehicle budget and retains the 22.075 kN thrust cap. Section 3 gives the current nominal trajectory result.
 
-Curiosity and Perseverance informed the entry, parachute, heat shield release, and throttleable powered-descent sequence. Curiosity's published system uses eight descent engines and about 387 kg of usable hydrazine. Perseverance provides a reference for the parachute-to-powered-descent handoff. Those vehicles used a sky crane. This classroom architecture ends with the modeled powered lander on the surface. The workbook supplies this project's chute, propellant and ignition thrust. The earlier Mars Science Laboratory canopy curve is a reference for higher-fidelity parachute modeling. [Curiosity press kit](https://www.jpl.nasa.gov/news/press_kits/MSLLaunch.pdf) · [Perseverance landing overview](https://www.jpl.nasa.gov/news/press_kits/mars_2020/landing/mission/) · [NASA Mars Science Laboratory parachute model](https://ntrs.nasa.gov/citations/20130012762)
+Curiosity and Perseverance informed the entry, parachute, heat shield release, and throttleable powered-descent sequence. Curiosity's published system uses eight descent engines and about 387 kg of usable hydrazine. Perseverance provides a reference for the parachute-to-powered-descent handoff and the skycrane. The project's mass budget includes a 300 kg skycrane structure. The demo integrates the combined mass during hover and models the rover's vertical lowering kinematically. The earlier Mars Science Laboratory canopy curve is a reference for higher-fidelity parachute modeling. [Curiosity press kit](https://www.jpl.nasa.gov/news/press_kits/MSLLaunch.pdf) · [Perseverance landing overview](https://www.jpl.nasa.gov/news/press_kits/mars_2020/landing/mission/) · [NASA Mars Science Laboratory parachute model](https://ntrs.nasa.gov/citations/20130012762)
 
 ## 6. Demo limits to revisit
 
@@ -272,11 +273,11 @@ A run with the default wind seed gives the values below. NASA's quick-reference 
 | Chute deployment | T+235.2 s, 9.05 km, 418 m/s, Mach 1.80, 599 Pa | About T+240 s, 11 km and 420 m/s [2]; Mach 1.81 and 519.6 Pa [1] | Similar speed and timing, about 2 km lower |
 | Chute diameter | 17 m | 21.5 m [1] | Our smaller canopy and shorter chute segment help explain the different descent timeline |
 | Heat shield release | 20 s after chute opening, at 6.98 km and 175 m/s | About 20 s after opening at 7–8 km [2] | Delay and altitude agree at the precision of the milestone |
-| Backshell separation / start of powered descent | T+303.2 s, 2.10 km, 107 m/s airspeed and 103 m/s downward | About 2.1 km and 85 m/s at powered descent [2] | Similar altitude with higher simulated speed |
+| Backshell separation / start of powered descent | T+303.3 s, 2.10 km, 106 m/s airspeed and 103 m/s downward | About 2.1 km and 85 m/s at powered descent [2] | Similar altitude with higher simulated speed |
 | Chute deployment to backshell separation | 68 s | About 110 s in the preflight profile [2] | About 42 s shorter under canopy |
-| Backshell separation to touchdown | 36 s | About 60 s in the preflight profile [2] | About 24 s shorter during powered descent |
-| Entry-to-touchdown duration | 339 s | About 410 s in the preflight profile [2], 419 s in flight [3] | About 71 s shorter than the illustrated timeline |
-| Final landing | 2.02 m/s downward, under 0.01 m/s horizontal, and about 2 m from target | Sky-crane architecture [2] | The powered lander meets the demo's touchdown speed limits and 1 km target radius |
+| Backshell separation to touchdown | 67.7 s | About 60 s in the preflight profile [2] | About 8 s longer through rover touchdown |
+| Entry-to-touchdown duration | 371.0 s | About 410 s in the preflight profile [2], 419 s in flight [3] | About 39 s shorter than the illustrated timeline |
+| Final landing | 0.75 m/s downward, under 0.01 m/s horizontal, and 2.1 m from target | Sky-crane architecture [2] | The rover meets the demo's touchdown speed limits and 1 km target radius |
 
 [1] [NASA Planetary Mission Entry Vehicles Quick Reference Guide v4.1, Mars 2020, PDF p. 41 / printed p. 34](https://www.nasa.gov/wp-content/uploads/2023/08/final-planetary-mission-entry-vehicles-quick-reference-guide-v4.1-.pdf#page=41). The same guide's MSL entry lists $L/D=0.24$ and a ballistic coefficient around 146 kg/m², supporting the broader comparison to Curiosity-class entry capsules.
 
@@ -286,4 +287,4 @@ A run with the default wind seed gives the values below. NASA's quick-reference 
 
 The simulated trajectory remains descending throughout entry: sampled air-relative FPA stays between approximately −25.68° and −0.45°, with no sampled altitude reversal. It briefly flattens under lift before descending more steeply toward chute deployment. Heating peaks before braking, followed by a long decelerating entry segment, supersonic canopy deployment, subsonic backshell separation, and powered braking. Those features are consistent with the broad guided Mars-entry sequence. NASA's post-flight report likewise describes bank-guided low-lift entry followed by heading alignment, while the actual guidance includes range feedback and bank reversals that this demo omits. [Mars 2020 post-flight entry guidance report](https://ntrs.nasa.gov/citations/20240015538)
 
-The demo deploys its smaller chute lower, descends faster under canopy, and reaches the 2.1 km separation altitude sooner. After ignition it brakes directly to 2.0 m/s near contact. Perseverance reached about 0.75 m/s at roughly 20 m and used its sky crane to lower the rover. [NASA/JPL powered-descent sequence](https://www.jpl.nasa.gov/images/pia24318-powered-descent-for-perseverance-illustration/)
+The demo deploys its smaller chute lower, descends faster under canopy, and reaches the 2.1 km separation altitude sooner. After ignition it brakes to a near-stationary hover at 20 m while the rover descends at 0.75 m/s. Perseverance began its skycrane maneuver at about 20 m while the stage descended at about 0.75 m/s. [NASA/JPL powered-descent sequence](https://www.jpl.nasa.gov/images/pia24318-powered-descent-for-perseverance-illustration/)

@@ -82,8 +82,8 @@ remain unchanged.
 Both missions send periodic **telemetry** snapshots and critical **events** to a
 ground station laptop over UDP. Mars events are entry interface, confirmed peak
 velocity, heating, and deceleration, parachute deployment, heat shield jettison,
-backshell/chute separation, terminal and powered descent,
-the landing warning, touchdown (landing or impact), and early stop. Earth events
+backshell/chute separation, terminal and powered descent, skycrane lowering,
+the landing warning, rover touchdown (landing or impact), and early stop. Earth events
 are recording start, calibration complete, release, confirmed landing (with
 flight time), and stop. Each event is also printed in the flight terminal.
 
@@ -263,8 +263,8 @@ multiplied by `time_scale`: 3 Hz at 1x and 30 Hz at 10x. Every published state
 is plotted and logged. Sensors are still
 polled independently at up to 200 Hz. Euler integration uses internal steps no larger
 than 0.02 simulated seconds. `time_scale` defaults
-to 10 for Mars, so the current case reaches touchdown after about 34 real
-seconds (339 simulated seconds). Set it to 1 for real time. The Earth recorder
+to 10 for Mars, so the current case reaches touchdown after about 37 real
+seconds (about 371 simulated seconds). Set it to 1 for real time. The Earth recorder
 uses real elapsed time and is independent of these playback settings.
 Select **1x**, **2x**, **5x**, **10x**, or **50x** beside mission time during a run.
 The default remains **10x**. State, mission-display, and plot refresh rates target
@@ -329,7 +329,7 @@ jettison, cyan for backshell separation, pink for engine ignition, and teal for
 entry interface. Markers use the
 event or peak's simulated time and altitude. Shared cells
 cycle through event colors every 0.6 real seconds instead of overwriting them.
-The time axis starts at 0–360 simulated seconds, or 45 seconds per column,
+The time axis starts at 0–400 simulated seconds, or 50 seconds per column,
 and doubles if needed. The nominal 120 km entry gives 15 km per row.
 The altitude range expands if exceeded. The mission
 window keeps the mission readouts; grid-axis details are comments in `mars/led_grid.py`. The grid continues cycling after landing
@@ -376,20 +376,24 @@ both speeds, altitude, flight-path angle, and vertical acceleration.
 jettison, backshell and chute separation, and powered descent. Engines ignite
 at the 2,100 m backshell separation crossing after the heat shield and TPS
 have been released. Shield release is triggered 20 simulated seconds after the
-chute opens. The run uses 366.6 kg of propellant, 225 s Isp, and a 22.075 kN thrust cap. The lander first
+chute opens. The run uses 400.0 kg of propellant, 225 s Isp, and a 22.075 kN thrust cap. The lander first
 steers toward the landing site while braking, then descends nearly vertically against
 a speed target over flat terrain. Near the ground, it stops trying to cover
 horizontal distance and prioritizes a soft touchdown. `retro_prop['landing_target']`
 sets the coordinates and a 1 km acceptance radius. The terminal reports the
 touchdown distance to the target, and the CSV records the distance in flight.
-Flight telemetry includes vehicle mass, remaining propellant,
-thrust, propellant flow, and horizontal speed. The powered-descent event reports
-current mass and airspeed. The green LED starts flashing when the braking
-estimate reaches about 10.5 simulated seconds to touchdown, including a buffer
-for display updates. This can happen before lateral motion is fully arrested.
-At ground contact the status LED turns green for a
-soft landing or red for an impact. The nominal seed-40 case soft-lands within
-the target radius. Canopy inflation dynamics are omitted.
+Below 40 m the descent stage brakes toward a 20 m hover and uses thrust to cancel
+horizontal drift. It starts lowering when its ground speed is at most 0.05 m/s
+and its altitude is within 0.025 m of the hover height. The rover descends at
+0.75 m/s for about 26.7 simulated seconds. The second-from-right LED on the bottom
+row `(6, 7)` is amber until the rover is 7.5 m above the surface. The bottom-right LED
+`(7, 7)` then flashes green for the last ten simulated seconds and turns solid green
+at a soft rover touchdown.
+At 1× playback this corresponds to ten seconds of simulation time and about ten
+seconds on the hardware. The run ends at rover touchdown with the descent stage
+still hovering. Flyaway and tether dynamics are outside the modeled sequence.
+Telemetry and the CSV include stage altitude and speed, rover altitude and
+vertical velocity, the lowering timer, thrust, and remaining propellant.
 
 ## Headless Earth recording
 

@@ -12,6 +12,7 @@ class Phase(Enum):
     BACKSHELL_SEPARATED = 'backshell separated'
     POWERED_DESCENT = 'powered descent'
     VERTICAL_DESCENT = 'vertical descent'
+    SKYCRANE = 'skycrane lowering'
     LANDING = 'landing'
     LANDED = 'landed'
     IMPACT = 'impact'

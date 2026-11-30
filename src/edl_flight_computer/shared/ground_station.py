@@ -32,8 +32,10 @@ EARTH_LOG_FIELDS = (
 
 # Status line fields: (telemetry key, label, format)
 STATUS_FIELDS = {
-    'mars': (('phase', 'phase', '{}'), ('altitude_m', 'alt', '{:.0f} m'),
-             ('velocity_m_s', 'V', '{:.1f} m/s'), ('heating_kw_m2', 'q', '{:.1f} kW/m2'),
+    'mars': (('phase', 'phase', '{}'), ('altitude_m', 'alt', '{:.1f} m'),
+             ('velocity_m_s', 'airspeed', '{:.1f} m/s'), ('ground_speed_m_s', 'ground speed', '{:.2f} m/s'),
+             ('heating_kw_m2', 'q', '{:.1f} kW/m2'),
+             ('rover_altitude_m', 'rover alt', '{:.2f} m'), ('skycrane_remaining_s', 'lowering', '{:.1f} s'),
              ('g_load', 'load', '{:.2f} g'), ('temperature_pressure', 'board T', '{:.1f} C'),
              ('pressure', 'board P', '{:.1f} hPa')),
     'earth': (('phase', 'phase', '{}'), ('flight_elapsed_s', 'flight', '{:.2f} s'),

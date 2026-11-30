@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from email.errors import HeaderParseError
 from email.headerregistry import Address
 from email.message import EmailMessage
+from math import hypot
 import os
 from pathlib import Path
 import smtplib
@@ -108,6 +109,9 @@ def build_message(sender, recipients, landing, plot_path):
     else:
         body.append(f'Simulated touchdown time: T+{landing["time_s"]:.1f} s')
         speed = data.get('ground_speed_m_s', data.get('velocity_m_s'))
+        rover_vertical = data.get('rover_vertical_velocity_m_s')
+        if rover_vertical is not None:
+            speed = hypot(rover_vertical, data.get('horizontal_speed_m_s') or 0.0)
         if speed is not None:
             body.append(f'Touchdown speed: {speed:.2f} m/s')
         target_error = data.get('landing_target_error_m')

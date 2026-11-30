@@ -7,6 +7,7 @@ from time import monotonic
 class TrajectoryLEDGrid:
     # Grid axes: time left to right; altitude top to bottom
     # Shared event cells: cycling event colors
+    # Bottom row, second from right: amber skycrane hover before the countdown
     # Bottom-right: flashing green countdown, solid green landed, red impact
     COLOURS = {
         'entry_interface': (0, 170, 110), #teal
@@ -19,7 +20,7 @@ class TrajectoryLEDGrid:
         'powered_descent_start': (255, 64, 180), #pink
     }
 
-    def __init__(self, sense, initial_altitude_m, time_span_s=360.0):
+    def __init__(self, sense, initial_altitude_m, time_span_s=400.0):
         self.sense = sense
         self.altitude_max_m = max(1.0, initial_altitude_m)
         self.time_span_s = max(1.0, time_span_s)
@@ -27,6 +28,7 @@ class TrajectoryLEDGrid:
         self.events = []
         self.landed = False
         self.impacted = False
+        self._skycrane_started = False
         self._countdown_started_at = None
         self._lock = Lock()
         self._stop = Event()
@@ -67,6 +69,10 @@ class TrajectoryLEDGrid:
             if self._countdown_started_at is None:
                 self._countdown_started_at = monotonic()
 
+    def start_skycrane(self):
+        with self._lock:
+            self._skycrane_started = True
+
     @staticmethod
     def cell(time_s, altitude_m, time_span_s, altitude_max_m):
         x = max(0, min(7, int(8 * time_s / time_span_s)))
@@ -80,6 +86,7 @@ class TrajectoryLEDGrid:
             span, height = self.time_span_s, self.altitude_max_m
             landed = self.landed
             impacted = self.impacted
+            skycrane_started = self._skycrane_started
             countdown_started_at = self._countdown_started_at
 
         # Trajectory trail
@@ -109,6 +116,10 @@ class TrajectoryLEDGrid:
             x, y = self.cell(current_time_s, current_altitude_m, span, height)
             pixels[y*8 + x] = (180, 180, 180)
 
+        if skycrane_started:
+            hover = countdown_started_at is None and not (landed or impacted)
+            pixels[7*8 + 6] = (255, 160, 0) if hover else (0, 0, 0)
+
         if landed:
             # Landed indicator
             pixels[7*8 + 7] = (0, 255, 0)
@@ -118,6 +129,8 @@ class TrajectoryLEDGrid:
             # Countdown pulse
             on = (now - countdown_started_at) % 1.0 < 0.5
             pixels[7*8 + 7] = (0, 255, 0) if on else (0, 0, 0)
+        elif skycrane_started:
+            pixels[7*8 + 7] = (0, 0, 0)
         if pixels != self._previous:
             self.sense.set_pixels(pixels)
             self._previous = pixels

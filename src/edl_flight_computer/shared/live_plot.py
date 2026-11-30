@@ -20,8 +20,8 @@ PANELS = {
         ('EKF vertical velocity (m/s)', ('ekf_vertical_velocity_m_s',)),
     ),
     'mars': (
-        ('Altitude (m)', ('altitude_m',)),
-        ('Speed (m/s)', ('velocity_m_s',)),
+        ('Stage and rover altitude (m)', ('altitude_m', 'rover_altitude_m')),
+        ('Stage speed (m/s)', ('velocity_m_s', 'ground_speed_m_s')),
         ('Convective heat flux (kW/m²)', ('heating_kw_m2',)),
         ('Load factor (g)', ('g_load',)),
         ('Board pressure (hPa)', ('pressure',)),

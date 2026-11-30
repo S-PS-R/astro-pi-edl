@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 
 from edl_flight_computer.shared.downlink import PROTOCOL_VERSION
 from edl_flight_computer.shared.ground_station import GroundStation, main, save_run_report
-from edl_flight_computer.shared.landing_email import LandingEmail
+from edl_flight_computer.shared.landing_email import LandingEmail, build_message
 from edl_flight_computer.shared.gmail_email import GmailEmail
 
 
@@ -209,6 +209,16 @@ class LandingReportTests(TestCase):
         self.assertIn('T+386.3 s', body)
         self.assertIn('2.50 m/s', body)
         self.assertIn('19.80 m', body)
+
+    def test_mars_report_uses_rover_speed_when_only_final_telemetry_arrived(self):
+        landing = dict(type='telemetry', mission='mars', run='sim', time_s=353.9,
+                       data=dict(ground_speed_m_s=.002, rover_vertical_velocity_m_s=-.75,
+                                 horizontal_speed_m_s=.001))
+        plot = Mock(spec=Path, name='plot')
+        plot.name = 'landing.png'
+        plot.read_bytes.return_value = b'PNG payload'
+        message = build_message('edl@example.test', ('demo@example.test',), landing, plot)
+        self.assertIn('Touchdown speed: 0.75 m/s', message.get_body().get_content())
 
     def test_reconnects_with_challenge_before_credentials_when_login_disconnects(self):
         landing = dict(type='event', mission='mars', run='sim', time_s=386.3)
