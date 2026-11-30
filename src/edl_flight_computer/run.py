@@ -13,22 +13,23 @@ GROUND_STATION = {
     'enabled': True,
     # Laptop's Wi-Fi IPv4 address when running on the Pi.
     # 127.0.0.1 sends to a ground station on this same computer (desktop simulation).
-    # 10.0.0.88 sends to a ground station on the laptop (Pi flight) 
+    # ipv4 in ipconfig(cmd) sends to a ground station on the laptop (Pi flight) 
     'host': '10.0.0.161',
     'port': 8765,
 }
 
-# Landing email addresses used by the ground station. SMTP credentials come from the environment.
+# Landing email addresses used by the ground station.
 LANDING_EMAIL = {
     'gmail_client_file': 'C:\\GitHub\\client_secret_943355850148-hpvt08295k3l73idtr8n880lc85292p1.apps.googleusercontent.com.json',  # Path to Google's desktop OAuth client JSON to use Gmail over HTTPS.
     'sender': 'samirpsrathore@gmail.com',
     'recipients': ['sprathor@usc.edu', 'asiripur@usc.edu', 
                    'qebarnes@usc.edu', 'pmbutler@usc.edu',
-                   'aywong@usc.edu', 'mwilson5@usc.edu']
+                   'aywong@usc.edu', 'mwilson5@usc.edu',
+                   'anitasen@usc.edu']
 }
 
 # Fault detection: nominal (low, high) range per sensor channel; None = no limit.
-# Outside for 0.5 s raises a 'fault' event; back inside for 0.5 s sends 'fault_cleared'.
+# Outside for 0.5 s raises a 'fault' event; back inside for 0.5 s sends 'fault,_cleared'.()
 # Tune temperatures against the packaged board's idle reading (Pi CPU heat raises them).
 ENVIRONMENT_LIMITS = {
     'temperature_pressure': (None, 40.0),  # °C, overtemp (heat source / warm water)
