@@ -25,8 +25,9 @@ LANDING_EMAIL = {
     'recipients': ['sprathor@usc.edu', 'asiripur@usc.edu', 
                    'qebarnes@usc.edu', 'pmbutler@usc.edu',
                    'aywong@usc.edu', 'mwilson5@usc.edu',
-                   'anitasen@usc.edu']
+                   'jkjohnso@usc.edu']
 }
+# anitasen@usc.edu
 
 # Fault detection: nominal (low, high) range per sensor channel; None = no limit.
 # Outside for 0.5 s raises a 'fault' event; back inside for 0.5 s sends 'fault,_cleared'.()
